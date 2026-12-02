@@ -67,6 +67,7 @@ h2{font-size:clamp(24px,4vw,32px);letter-spacing:-.02em;margin:46px 0 8px;font-w
 .cols .card{margin:0}.cols h3{margin:0 0 6px;font-size:16px}.cols p{margin:0;color:var(--mut);font-size:14px}
 .num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:9px;background:linear-gradient(135deg,var(--a),var(--a2));color:#fff;font-weight:800;font-size:13px;margin-bottom:10px}
 .foot{margin-top:40px;font-size:12px;color:var(--mut);text-align:center;border-top:1px solid var(--line);padding-top:20px}
+@media(max-width:600px){main{padding:22px 14px 50px}.card{padding:15px}canvas{height:240px}.tile .n{font-size:20px}#vtext{font-size:17px}th,td{padding:8px 4px;font-size:13px}.sub{font-size:16px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
 </style></head><body>
 <div class="bg"><i></i><i></i><i></i></div>
@@ -82,7 +83,7 @@ h2{font-size:clamp(24px,4vw,32px);letter-spacing:-.02em;margin:46px 0 8px;font-w
 <div><label>Bid-ask spread: <span class="v" id="vs"></span> bps</label><input id="sp" type="range" min="0" max="30" step="0.5" value="2"></div>
 <div><label>Slippage per side: <span class="v" id="vl"></span> bps</label><input id="sl" type="range" min="0" max="30" step="0.5" value="2"></div>
 <div><label>Fee per side: <span class="v" id="vf"></span> bps</label><input id="fe" type="range" min="0" max="30" step="0.5" value="0"></div>
-</div><div class="chips"><span class="chip">Cost per side <b id="cps"></b></span><span class="chip" id="tkn"></span></div></div>
+</div><div class="chips"><span class="chip">Cost per side <b id="cps"></b></span><span class="chip" id="tper"></span><span class="chip" id="tkn"></span></div></div>
 
 <div class="card reveal" id="verdictCard">
 <span class="badge" id="vbadge"></span><div id="vtext"></div><div class="small" id="vsmall"></div>
@@ -93,7 +94,7 @@ h2{font-size:clamp(24px,4vw,32px);letter-spacing:-.02em;margin:46px 0 8px;font-w
 <div class="small" style="margin-top:8px">Test period only (out of sample). Everything starts at 1.00x.</div></div>
 
 <div class="card reveal"><table id="tb"></table></div>
-<p class="small reveal">How it works: signals use only past closes, trades fill at the next open, settings are chosen on 3 years of data and tested on the next 6 months, then rolled forward. Only the out-of-sample periods are shown. Long or flat only. Buy &amp; hold ignores costs. Edge is measured after removing the gain you get just from being invested. 1 bps = 0.01%.</p>
+<p class="small reveal">How it works: signals use only past closes, trades fill at the next open, settings are chosen on 3 years of data and tested on the next 6 months, then rolled forward. Only the out-of-sample periods are shown. Long or flat only. Buy &amp; hold ignores costs. Edge is measured after removing the gain you get just from being invested. The first 3 years of each market are used only to choose settings, so they are not shown. Trying many markets and strategies will eventually turn up a lucky result, so treat a lone POSITIVE with suspicion. 1 bps = 0.01%.</p>
 
 <h2 class="reveal">Case study: an idea that failed</h2>
 <p class="lead reveal">Before building this site I tested a real idea: when S&amp;P and Nasdaq futures move, do SPY and QQQ follow a moment later? I tested it overnight and during regular hours, with costs included and strict out-of-sample rules.</p>
@@ -109,7 +110,8 @@ h2{font-size:clamp(24px,4vw,32px);letter-spacing:-.02em;margin:46px 0 8px;font-w
 <div class="card reveal"><span class="num">2</span><h3>Short samples lie</h3><p>A few good months are easy to get by chance. Look at the range, not the headline number.</p></div>
 <div class="card reveal"><span class="num">3</span><h3>Being invested looks like skill</h3><p>In a rising market almost anything holding stock looks smart. This page measures edge after removing exposure.</p></div>
 <div class="card reveal"><span class="num">4</span><h3>Tuning overfits</h3><p>Searching for settings that worked in the past finds noise. Only out-of-sample results are shown.</p></div>
-<div class="card reveal"><span class="num">5</span><h3>Survivorship bias</h3><p>The tickers here are ones that are big today. Companies that failed are missing, which flatters results.</p></div></div>
+<div class="card reveal"><span class="num">5</span><h3>Survivorship bias</h3><p>The tickers here are ones that are big today. Companies that failed are missing, which flatters results.</p></div>
+<div class="card reveal"><span class="num">6</span><h3>Many tries, one lucky win</h3><p>Test enough combinations and one will look great by chance. Ask how many things were tried before this one.</p></div></div>
 
 <div class="foot">This site gives no buy or sell signals and no advice on what to invest in. It cannot predict anything. Costs are your own estimates, not real quotes. Results are simplified: daily bars, long or flat only, no taxes.</div>
 </main>
@@ -130,17 +132,17 @@ h2{font-size:clamp(24px,4vw,32px);letter-spacing:-.02em;margin:46px 0 8px;font-w
 
   // run over bars[from..to). desired[i] decided at close i, executed at open i+1.
   // Returns per-interval returns ret[j] for interval open[j]->open[j+1], j in [from,to-1).
-  function run(open, desired, from, to, costBps) {
+  function run(open, desired, from, to, costBps, carry) {
     const c = costBps / 1e4; const n = to - from - 1; const ret = new Array(Math.max(n, 0)).fill(0), exposure = new Array(Math.max(n, 0)).fill(0);
     let prev = 0, trades = [], cur = null;
     for (let j = from; j < to - 1; j++) {
-      const p = j === from ? 0 : desired[j - 1]; // held during open[j]->open[j+1]
-      let r = 0;
-      if (p !== prev) { r -= c; if (p === 1) cur = { start: j, g: 1, costs: c }; else if (cur) { cur.g *= 1 - c; cur.end = j; trades.push(cur); cur = null; } }
-      if (p === 1) { const g = open[j + 1] / open[j] - 1; r += g; if (cur) cur.g *= 1 + g; }
-      ret[j - from] = r; exposure[j - from] = p; prev = p;
+      const p = j === from ? (carry ? (desired[j - 1] || 0) : 0) : desired[j - 1]; // held during open[j]->open[j+1]
+      let f = 1;
+      if (p !== prev) { f *= 1 - c; if (p === 1) cur = { start: j, g: 1, costs: c }; else if (cur) { cur.g *= 1 - c; cur.end = j; trades.push(cur); cur = null; } }
+      if (p === 1) { const g = open[j + 1] / open[j] - 1; f *= 1 + g; if (cur) cur.g *= 1 + g; }
+      ret[j - from] = f - 1; exposure[j - from] = p; prev = p;
     }
-    if (prev === 1) { ret[n - 1] -= c; if (cur) { cur.g *= 1 - c; cur.end = to - 1; trades.push(cur); } } // forced exit cost
+    if (prev === 1) { ret[n - 1] = (1 + ret[n - 1]) * (1 - c) - 1; if (cur) { cur.g *= 1 - c; cur.end = to - 1; trades.push(cur); } } // forced exit cost
     // net trade return: entry cost applied at start (1-c)
     trades = trades.map(t => ({ ret: t.g * (1 - c) - 1, start: t.start, end: t.end }));
     return { ret, exposure, trades };
@@ -176,30 +178,32 @@ h2{font-size:clamp(24px,4vw,32px);letter-spacing:-.02em;margin:46px 0 8px;font-w
     out.sort((a, b) => a - b); return [out[Math.floor(out.length * 0.025)], out[Math.floor(out.length * 0.975)]];
   }
 
-  // Walk-forward: pick params on train by net Sharpe (>=5 trades), apply to next test window.
-  function walkForward(bars, key, costBps, train, test) {
+  // Walk-forward: pick params on each train window by net Sharpe (>=5 trades), apply to the next test window.
+  // One continuous out-of-sample pass: positions carry across window edges, no forced exits between windows.
+  function walkForward(bars, key, costBps, train, test, evalCostBps) {
     train = train || 756; test = test || 126;
     const open = bars.open, close = bars.close, N = close.length, S = STRATS[key];
     const sigs = S.grid.map(p => S.make(p, close));
-    const ret = [], exp = [], bench = [], trades = [], picks = [];
+    const desired = new Array(N).fill(0), picks = []; let first = -1, end = -1;
     for (let t0 = 0; t0 + train + 2 <= N; t0 += test) {
       const a = t0, b = t0 + train, e = Math.min(b + test, N);
       let best = -1, bs = -Infinity;
       sigs.forEach((sg, k) => { const r = run(open, sg, a, b, costBps), m = metrics(r.ret, r.exposure, r.trades, 0); if (r.trades.length >= 5 && m.sharpe > bs) { bs = m.sharpe; best = k; } });
-      const desired = best < 0 ? new Array(N).fill(0) : sigs[best];
-      picks.push({ from: b, param: best < 0 ? 'flat' : S.grid[best].join('/') });
-      const r = run(open, desired, b, e, costBps);
-      r.ret.forEach((x, i) => { ret.push(x); exp.push(r.exposure[i]); bench.push(open[b + i + 1] / open[b + i] - 1); });
-      r.trades.forEach(t => trades.push(t));
+      if (first < 0) first = b;
+      if (best >= 0) for (let i = b - 1; i < e - 1; i++) desired[i] = sigs[best][i];
+      picks.push({ from: b, param: best < 0 ? 'flat' : S.grid[best].join('/') }); end = e;
     }
-    const m = metrics(ret, exp, trades, 0); const bh = bench.reduce((e2, r) => e2 * (1 + r), 1) - 1; m.buyHold = bh;
-    const at = alphaT(ret, exp, bench);
-    return { ret, exposure: exp, bench, trades, picks, metrics: m, alpha: at, verdict: verdict(m, at), ci: bootstrapCI(ret, 7, 500) };
+    if (first < 0) return { ret: [], exposure: [], bench: [], trades: [], picks, start: 0, metrics: metrics([], [], [], 0), alpha: { alpha: 0, t: 0 }, verdict: verdict({ trades: 0 }, { alpha: 0, t: 0 }), ci: [0, 0] };
+    const r = run(open, desired, first, end, evalCostBps === undefined ? costBps : evalCostBps, true);
+    const bench = r.ret.map((_, i) => open[first + i + 1] / open[first + i] - 1);
+    const m = metrics(r.ret, r.exposure, r.trades, 0); m.buyHold = bench.reduce((x, y) => x * (1 + y), 1) - 1;
+    const at = alphaT(r.ret, r.exposure, bench);
+    return { ret: r.ret, exposure: r.exposure, bench, trades: r.trades, picks, start: first, metrics: m, alpha: at, verdict: verdict(m, at), ci: bootstrapCI(r.ret, 7, 500) };
   }
 
   // Full result: with costs and with zero costs, both walk-forward.
   function backtest(bars, key, costBps, train, test) {
-    const withCost = walkForward(bars, key, costBps, train, test), noCost = walkForward(bars, key, 0, train, test);
+    const withCost = walkForward(bars, key, costBps, train, test), noCost = walkForward(bars, key, costBps, train, test, 0); // same settings, costs removed
     return { withCost, noCost, costDrag: noCost.metrics.total - withCost.metrics.total };
   }
 
@@ -218,7 +222,7 @@ function eq(r){let e=1;return [1].concat(r.map(x=>e*=1+x));}
 const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 const ease=t=>1-Math.pow(1-t,3);
 function tween(el,to,fmt){const from=el._v||0;el._v=to;if(reduce){el.textContent=fmt(to);return;}const t0=performance.now();(function f(now){const t=Math.min(1,(now-t0)/700);el.textContent=fmt(from+(to-from)*ease(t));if(t<1)requestAnimationFrame(f);})(t0);}
-let S=null,prog=1,anim=0,hoverI=-1;
+let S=null,prog=1,anim=0,hoverI=-1,DT=null;
 function draw(){if(!S)return;const c=$("cv"),dpr=devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight;c.width=w*dpr;c.height=h*dpr;const g=c.getContext("2d");g.scale(dpr,dpr);
  const all=S.flatMap(s=>s.y),lo=Math.min(...all),hi=Math.max(...all),L=46,R=10,T=10,B=10,n=S[0].y.length;
  const X=i=>L+i/(n-1)*(w-L-R),Y=v=>T+(1-(v-lo)/(hi-lo||1))*(h-T-B);
@@ -232,7 +236,8 @@ function draw(){if(!S)return;const c=$("cv"),dpr=devicePixelRatio||1,w=c.clientW
  c._m={L,R,n,w};}
 function play(){cancelAnimationFrame(anim);if(reduce){prog=1;draw();return;}prog=0;const t0=performance.now();(function f(now){prog=ease(Math.min(1,(now-t0)/1100));draw();if(prog<1)anim=requestAnimationFrame(f);})(t0);}
 $("cv").addEventListener("mousemove",e=>{const c=$("cv");if(!c._m||!S)return;const r=c.getBoundingClientRect(),m=c._m,x=e.clientX-r.left;let i=Math.round((x-m.L)/(m.w-m.L-m.R)*(m.n-1));i=Math.max(0,Math.min(m.n-1,i));hoverI=i;draw();
- const tip=$("tip");tip.innerHTML="<b>Day "+i+"</b><br>No costs: "+S[1].y[i].toFixed(2)+"x<br>After costs: "+S[2].y[i].toFixed(2)+"x<br>Buy &amp; hold: "+S[0].y[i].toFixed(2)+"x";tip.style.opacity=1;tip.style.left=Math.min(x+14,m.w-150)+"px";tip.style.top="14px";});
+ const tip=$("tip");tip.innerHTML="<b>"+(DT?DT[i]:"Day "+i)+"</b><br>No costs: "+S[1].y[i].toFixed(2)+"x<br>After costs: "+S[2].y[i].toFixed(2)+"x<br>Buy &amp; hold: "+S[0].y[i].toFixed(2)+"x";tip.style.opacity=1;tip.style.left=Math.min(x+14,m.w-150)+"px";tip.style.top="14px";});
+$("cv").addEventListener("touchmove",e=>{const t=e.touches[0];$("cv").dispatchEvent(new MouseEvent("mousemove",{clientX:t.clientX,clientY:t.clientY}));},{passive:true});
 $("cv").addEventListener("mouseleave",()=>{hoverI=-1;$("tip").style.opacity=0;draw();});
 function setRange(el){el.style.setProperty("--p",(100*el.value/el.max)+"%");}
 let first=true;
@@ -252,6 +257,7 @@ function render(){
  tween($("t0"),M.total,pc);tween($("t1"),M.buyHold,pc);tween($("t2"),res.costDrag,pc);tween($("t3"),M.trades,x=>Math.round(x));
  const row=(a,x,y)=>"<tr><td>"+a+"</td><td>"+x+"</td><td>"+y+"</td></tr>";
  $("tb").innerHTML="<thead><tr><th></th><th>No costs</th><th>After costs</th></tr></thead><tbody>"+row("Total return",pc(N.total),pc(M.total))+row("Buy &amp; hold",pc(N.buyHold),pc(M.buyHold))+row("Trades",N.trades,M.trades)+row("Win rate",pc(N.winRate),pc(M.winRate))+row("Avg trade",pc(N.expectancy),pc(M.expectancy))+row("Worst trade",pc(N.worst),pc(M.worst))+row("Max drawdown",pc(N.maxDD),pc(M.maxDD))+row("Time invested",pc(N.timeInMkt),pc(M.timeInMkt))+"</tbody>";
+ const ds=DATA[k].dates;if(ds&&w.ret.length){DT=[];for(let i=0;i<=w.ret.length;i++)DT.push(ds[w.start+i]);$("tper").innerHTML="Tested period <b>"+DT[0]+" to "+DT[DT.length-1]+"</b> (out of sample)";}else{DT=null;$("tper").innerHTML="Tested <b>"+w.ret.length+" days</b> (out of sample)";}
  S=[{y:eq(w.bench),c:"--c"},{y:eq(n.ret),c:"--b"},{y:eq(w.ret),c:"--a"}];play();}
 ["tk","st","sp","sl","fe"].forEach(i=>$(i).addEventListener("input",render));
 addEventListener("resize",()=>draw());
