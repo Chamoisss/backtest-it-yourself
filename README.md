@@ -8,7 +8,7 @@ A free, in-browser tool that backtests simple trading strategies (SMA crossover,
 - Walk-forward testing: settings chosen on 3 years of data, tested on the next 6 months
 - Signals use only past data; trades fill at the next open
 - Verdicts measure edge after removing market exposure, with a bootstrap range
-- Engine validated: random data gives about 1% false positives, planted trends are found
+- Engine validated: random data gives under 1% false positives in my tests, planted trends are found
 
 Limits: daily bars, long or flat only, tickers that are big today (survivorship bias), cost inputs are estimates.
 Education only. Not investment advice.
